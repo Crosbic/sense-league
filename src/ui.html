@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RL DualSense Haptics</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d1117;
+  --panel: #151b23;
+  --panel-2: #1b222c;
+  --line: #2a323d;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --blue: #3b8cff;
+  --orange: #f08a3c;
+  --green: #3fb950;
+  --red: #f85149;
+  --radius: 12px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 14px 24px;
+  background: rgba(13, 17, 23, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+header h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: 0.01em; }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #4b5563; }
+.pill.ok { color: var(--text); }
+.pill.ok::before { background: var(--green); box-shadow: 0 0 8px rgba(63, 185, 80, 0.7); }
+.pill.bad { color: var(--text); }
+.pill.bad::before { background: var(--red); }
+.pill.plain::before { display: none; }
+.save { color: var(--muted); font-size: 12.5px; min-width: 96px; text-align: right; }
+.save.error { color: var(--red); }
+main { max-width: 1240px; margin: 0 auto; padding: 8px 24px 48px; }
+h2 { margin: 28px 0 4px; font-size: 15px; font-weight: 650; }
+.lead { margin: 0 0 14px; color: var(--muted); }
+.banner {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid rgba(248, 81, 73, 0.5);
+  border-radius: var(--radius);
+  background: rgba(248, 81, 73, 0.1);
+}
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  transition: border-color 0.15s ease, opacity 0.15s ease;
+}
+.card.off > :not(.card-head) { opacity: 0.4; }
+.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.card-title { font-weight: 620; font-size: 14.5px; }
+.card-hint { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.field { display: grid; grid-template-columns: 96px 1fr 52px; align-items: center; gap: 10px; }
+.field.wide { grid-template-columns: 96px 1fr; }
+.field-label { color: var(--muted); font-size: 12.5px; }
+output { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); font-size: 12.5px; }
+input[type="range"] { width: 100%; accent-color: var(--blue); margin: 0; }
+.trigger input[type="range"] { accent-color: var(--orange); }
+select {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+}
+select:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.trigger {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+.switch { position: relative; flex: none; width: 38px; height: 22px; }
+.switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.switch span {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: #3a424d;
+  transition: background 0.15s ease;
+  pointer-events: none;
+}
+.switch span::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s ease;
+}
+.switch input:checked + span { background: var(--blue); }
+.switch input:checked + span::after { transform: translateX(16px); }
+.switch input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
+button {
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+button:hover { border-color: #46515f; background: #222b37; }
+button:active, button.held { background: var(--blue); border-color: var(--blue); }
+button.danger:hover { border-color: var(--red); }
+.card-foot { display: flex; justify-content: flex-end; margin-top: auto; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.row + .row { padding-top: 12px; border-top: 1px solid var(--line); }
+.row-text { min-width: 0; }
+.row select { width: 190px; }
+.log {
+  margin: 0;
+  padding: 12px 14px;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font: 12.5px/1.6 "Cascadia Mono", Consolas, monospace;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+.log b { color: var(--text); font-weight: 500; }
+.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 28px; color: var(--muted); font-size: 12.5px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (max-width: 520px) {
+  header, main { padding-left: 14px; padding-right: 14px; }
+  .grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>RL DualSense Haptics</h1>
+  <div class="pills" id="pills"></div>
+  <div class="save" id="save"></div>
+</header>
+<main id="app"></main>
+<script>
+const EVENTS = [
+  { key: 'hit', title: 'Удар по мячу', hint: 'Чем сильнее удар, тем сильнее отдача', test: 'hit 1' },
+  { key: 'other_hit', title: 'Чужой удар по мячу', hint: 'Касания мяча другими игроками', test: 'other' },
+  { key: 'jump', title: 'Прыжок', hint: 'По нажатию кнопки прыжка на земле', test: 'jump' },
+  { key: 'air_jump', title: 'Двойной прыжок', hint: 'Второе нажатие в воздухе', test: 'airjump' },
+  { key: 'land', title: 'Приземление', hint: 'Сильнее после долгого полёта', test: 'land' },
+  { key: 'crossbar', title: 'Штанга', hint: 'Мяч попал в каркас ворот', test: 'crossbar' },
+  { key: 'save', title: 'Сейв', hint: 'Вы отбили удар по своим воротам', test: 'save' },
+  { key: 'demo', title: 'Подрыв соперника', hint: 'Вы уничтожили чужую машину', test: 'demo' },
+  { key: 'demoed', title: 'Вас подорвали', hint: 'Вашу машину уничтожили', test: 'demoed' },
+  { key: 'goal_for', title: 'Гол вашей команды', hint: 'Свой гол ощущается сильнее', test: 'mygoal' },
+  { key: 'goal_against', title: 'Пропущенный гол', hint: 'Гол в ваши ворота', test: 'against' },
+  { key: 'countdown', title: 'Отсчёт', hint: 'Три, два, один перед разводкой', test: 'countdown' },
+  { key: 'round_start', title: 'Старт раунда', hint: 'Сигнал «Поехали»', test: 'start' },
+  { key: 'win', title: 'Победа', hint: 'Конец матча в вашу пользу', test: 'win' },
+  { key: 'loss', title: 'Поражение', hint: 'Конец матча не в вашу пользу', test: 'loss' },
+];
+const LAYERS = [
+  { key: 'boost', title: 'Буст', hint: 'Гул, пока горит буст', test: 'boost', trigger: true },
+  { key: 'supersonic', title: 'Сверхзвук', hint: 'Лёгкая дрожь на максимальной скорости', test: 'super', trigger: false },
+];
+const TRIGGER_MODES = [['none', 'Нет'], ['vibration', 'Вибрация'], ['feedback', 'Толчок']];
+const SIDES = [['auto', 'Авто: газ или реверс'], ['r2', 'Только R2'], ['l2', 'Только L2'], ['both', 'Оба курка']];
+const BUTTONS = [['', 'Не отслеживать'], ['cross', 'Крест'], ['circle', 'Круг'], ['square', 'Квадрат'], ['triangle', 'Треугольник'], ['l1', 'L1'], ['r1', 'R1'], ['l3', 'L3'], ['r3', 'R3']];
+const TRIGGER_FALLBACK = { mode: 'vibration', side: 'auto', position: 0, amplitude: 6, frequency: 45, ms: 150 };
+const LOG_NAMES = Object.fromEntries(EVENTS.map((event) => [event.key, event.title]));
+
+let state = null;
+let saveTimer = null;
+let saving = false;
+let dirty = false;
+
+function h(tag, props, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (key === 'class') node.className = value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (value !== false && value !== null && value !== undefined) node.setAttribute(key, value === true ? '' : value);
+  }
+  for (const child of children.flat()) {
+    if (child !== null && child !== undefined && child !== false) node.append(child);
+  }
+  return node;
+}
+
+function fill(node, ...children) {
+  node.replaceChildren(...children.flat().filter((child) => child !== null && child !== undefined && child !== false));
+}
+
+async function api(method, path, body) {
+  const response = await fetch(path, {
+    method,
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || response.statusText);
+  return data;
+}
+
+function setSave(text, error) {
+  const node = document.getElementById('save');
+  node.textContent = text;
+  node.classList.toggle('error', Boolean(error));
+}
+
+async function flush() {
+  if (saving) return;
+  saving = true;
+  while (dirty) {
+    dirty = false;
+    try {
+      await api('PUT', '/api/config', state.config);
+      setSave('Сохранено');
+    } catch (error) {
+      setSave('Не сохранено: ' + error.message, true);
+    }
+  }
+  saving = false;
+}
+
+function changed() {
+  dirty = true;
+  setSave('Сохраняю…');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flush, 150);
+}
+
+function test(command) {
+  api('POST', '/api/test', { command }).catch((error) => setSave(error.message, true));
+}
+
+function percent(value) {
+  return Math.round(value * 100) + '%';
+}
+
+function slider(label, options, value, onInput) {
+  const format = options.format || String;
+  const out = h('output', {}, format(value));
+  const input = h('input', { type: 'range', min: options.min, max: options.max, step: options.step, value });
+  input.addEventListener('input', () => {
+    const next = Number(input.value);
+    out.textContent = format(next);
+    onInput(next);
+  });
+  return h('label', { class: 'field' }, h('span', { class: 'field-label' }, label), input, out);
+}
+
+function select(label, options, value, onChange) {
+  const input = h('select', {}, options.map(([id, title]) => h('option', { value: id, selected: id === value }, title)));
+  input.addEventListener('change', () => onChange(input.value));
+  return label === null ? input : h('label', { class: 'field wide' }, h('span', { class: 'field-label' }, label), input);
+}
+
+function toggle(checked, onChange, title) {
+  const input = h('input', { type: 'checkbox', checked, 'aria-label': title });
+  input.addEventListener('change', () => onChange(input.checked));
+  return h('span', { class: 'switch' }, input, h('span', {}));
+}
+
+function triggerControls(owner, fallback) {
+  const box = h('div', { class: 'trigger' });
+  const draw = () => {
+    const trigger = owner.trigger;
+    const mode = trigger ? trigger.mode || 'vibration' : 'none';
+    fill(box,
+      select('Курок', TRIGGER_MODES, mode, (next) => {
+        if (next === 'none') delete owner.trigger;
+        else owner.trigger = { ...TRIGGER_FALLBACK, ...(fallback || {}), ...(owner.trigger || {}), mode: next };
+        changed();
+        draw();
+      }),
+      trigger && slider('Сила курка', { min: 1, max: 8, step: 1 }, trigger.amplitude, (next) => {
+        trigger.amplitude = next;
+        changed();
+      }),
+      trigger && select('Какой курок', SIDES, (trigger.side || 'auto').toLowerCase(), (next) => {
+        trigger.side = next;
+        changed();
+      }),
+    );
+  };
+  draw();
+  return box;
+}
+
+function patternOptions(effect) {
+  const options = state.patterns.map((pattern) => [pattern.id, pattern.title]);
+  const custom = (effect.pulses || []).length > 0;
+  if (!effect.pattern || !options.some(([id]) => id === effect.pattern)) {
+    options.unshift(['', custom ? 'Свой из config.json' : 'Нет']);
+  } else if (custom) {
+    options.push(['', 'Свой из config.json']);
+  }
+  return options;
+}
+
+function eventCard(meta) {
+  const effect = state.config.effects[meta.key];
+  const fallback = state.defaults.effects[meta.key].trigger;
+  const card = h('section', { class: 'card' + (effect.enabled ? '' : ' off') });
+  fill(card,
+    h('div', { class: 'card-head' },
+      h('div', {}, h('div', { class: 'card-title' }, meta.title), h('div', { class: 'card-hint' }, meta.hint)),
+      toggle(effect.enabled, (on) => {
+        effect.enabled = on;
+        card.classList.toggle('off', !on);
+        changed();
+      }, meta.title),
+    ),
+    select('Тип отдачи', patternOptions(effect), effect.pattern || '', (next) => {
+      if (next) effect.pattern = next;
+      else delete effect.pattern;
+      changed();
+      setTimeout(() => test(meta.test), 250);
+    }),
+    slider('Сила', { min: 0, max: 2, step: 0.05, format: percent }, effect.gain, (next) => {
+      effect.gain = next;
+      changed();
+    }),
+    triggerControls(effect, fallback),
+    h('div', { class: 'card-foot' }, h('button', { type: 'button', onclick: () => test(meta.test) }, 'Проверить')),
+  );
+  return card;
+}
+
+function holdButton(command) {
+  const button = h('button', { type: 'button' }, 'Держите, чтобы проверить');
+  let held = false;
+  const set = (on) => {
+    if (held === on) return;
+    held = on;
+    button.classList.toggle('held', on);
+    test(command + (on ? ' on' : ' off'));
+  };
+  button.addEventListener('pointerdown', () => set(true));
+  for (const name of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) {
+    button.addEventListener(name, () => set(false));
+  }
+  button.addEventListener('keydown', (event) => {
+    if (event.key === ' ' || event.key === 'Enter') set(true);
+  });
+  button.addEventListener('keyup', () => set(false));
+  return button;
+}
+
+function layerCard(meta) {
+  const layer = state.config.layers[meta.key];
+  const card = h('section', { class: 'card' + (layer.enabled ? '' : ' off') });
+  fill(card,
+    h('div', { class: 'card-head' },
+      h('div', {}, h('div', { class: 'card-title' }, meta.title), h('div', { class: 'card-hint' }, meta.hint)),
+      toggle(layer.enabled, (on) => {
+        layer.enabled = on;
+        card.classList.toggle('off', !on);
+        changed();
+      }, meta.title),
+    ),
+    slider('Сила', { min: 0, max: 1, step: 0.01, format: percent }, layer.gain, (next) => {
+      layer.gain = next;
+      changed();
+    }),
+    slider('Частота', { min: 30, max: 250, step: 5, format: (value) => value + '\u00a0Гц' }, layer.freq, (next) => {
+      layer.freq = next;
+      changed();
+    }),
+    meta.trigger && triggerControls(layer, state.defaults.layers[meta.key].trigger),
+    h('div', { class: 'card-foot' }, holdButton(meta.test)),
+  );
+  return card;
+}
+
+function row(title, hint, control) {
+  return h('div', { class: 'row' },
+    h('div', { class: 'row-text' }, h('div', { class: 'card-title' }, title), hint && h('div', { class: 'card-hint' }, hint)),
+    control,
+  );
+}
+
+function generalCard() {
+  const config = state.config;
+  return h('section', { class: 'card' },
+    slider('Общая сила', { min: 0, max: 2, step: 0.05, format: percent }, config.master_gain, (next) => {
+      config.master_gain = next;
+      changed();
+    }),
+    slider('Свой гол', { min: 1, max: 2, step: 0.05, format: (value) => '×' + value.toFixed(2) }, config.scorer_gain, (next) => {
+      config.scorer_gain = next;
+      changed();
+    }),
+    slider('Слабые удары', { min: 0, max: 20, step: 1, format: (value) => (value ? 'от\u00a0' + value : 'все') }, config.scales.hit_kmh.min, (next) => {
+      config.scales.hit_kmh.min = next;
+      changed();
+    }),
+    h('div', { class: 'card-hint' }, 'Слабые удары: касания мяча мягче этого порога в\u00a0км/ч не дают отдачи.'),
+  );
+}
+
+function controllerCard() {
+  const config = state.config;
+  return h('section', { class: 'card' },
+    row('Цвет команды на подсветке', 'Световая панель горит цветом вашей команды', toggle(config.hid.team_color, (on) => {
+      config.hid.team_color = on;
+      changed();
+    }, 'Цвет команды на подсветке')),
+    row('Кнопка прыжка', 'По ней срабатывает отдача прыжка', select(null, BUTTONS, config.input.jump_button || '', (next) => {
+      config.input.jump_button = next || null;
+      changed();
+    })),
+  );
+}
+
+function appCard() {
+  const input = toggle(state.autostart, async (on) => {
+    try {
+      const result = await api('POST', '/api/autostart', { enabled: on });
+      state.autostart = result.autostart;
+    } catch (error) {
+      setSave(error.message, true);
+    }
+    render();
+  }, 'Запускать вместе с Windows');
+  return h('section', { class: 'card' },
+    row('Запускать вместе с\u00a0Windows', 'Приложение ждёт в\u00a0трее, просыпается с\u00a0запуском игры и\u00a0засыпает с\u00a0её закрытием', input),
+  );
+}
+
+function resetAll() {
+  if (!confirm('Вернуть все настройки отдачи к\u00a0исходным?')) return;
+  const kept = state.config;
+  state.config = structuredClone(state.defaults);
+  for (const key of ['stats_url', 'device', 'player_name', 'app']) state.config[key] = kept[key];
+  changed();
+  render();
+}
+
+function render() {
+  const app = document.getElementById('app');
+  const scroll = window.scrollY;
+  fill(app,
+    state.config_error && h('div', { class: 'banner' }, 'Файл настроек не читается: ' + state.config_error + '. Показаны исходные значения, любое изменение перезапишет файл.'),
+    h('h2', {}, 'События'),
+    h('p', { class: 'lead' }, 'Короткая отдача на то, что происходит в\u00a0матче. Тип задаёт рисунок вибрации в\u00a0корпусе, курок добавляется отдельно.'),
+    h('div', { class: 'grid' }, EVENTS.map(eventCard)),
+    h('h2', {}, 'Пока длится'),
+    h('p', { class: 'lead' }, 'Ровная вибрация, которая держится всё время действия.'),
+    h('div', { class: 'grid' }, LAYERS.map(layerCard)),
+    h('h2', {}, 'Общее'),
+    h('p', { class: 'lead' }, 'Настройки сразу для всей отдачи.'),
+    h('div', { class: 'grid' }, generalCard(), controllerCard(), appCard()),
+    h('h2', {}, 'Журнал'),
+    h('p', { class: 'lead' }, 'Последние сработавшие события, новые сверху.'),
+    h('pre', { class: 'log', id: 'log' }),
+    h('div', { class: 'foot' },
+      h('span', {}, 'Файл настроек: ' + state.config_path),
+      h('button', { type: 'button', class: 'danger', onclick: resetAll }, 'Сбросить настройки'),
+    ),
+  );
+  window.scrollTo(0, scroll);
+  renderStatus();
+}
+
+function pill(text, kind) {
+  return h('span', { class: 'pill' + (kind ? ' ' + kind : '') }, text);
+}
+
+function logText(line) {
+  const match = /^(\w+) x([\d.]+)$/.exec(line.text);
+  if (match && LOG_NAMES[match[1]]) return LOG_NAMES[match[1]] + ' · ' + Math.round(Number(match[2]) * 100) + '%';
+  return line.text;
+}
+
+function renderStatus(offline) {
+  const pills = document.getElementById('pills');
+  if (offline) {
+    fill(pills, pill('Приложение не отвечает', 'bad'));
+    return;
+  }
+  const status = state.status;
+  fill(pills,
+    pill(status.link ? 'Игра подключена' : 'Игра не запущена', status.link ? 'ok' : ''),
+    pill(status.audio ? 'Вибрация: работает' : status.audio_error ? 'Вибрация: контроллер не найден' : 'Вибрация: ждёт', status.audio ? 'ok' : status.audio_error ? 'bad' : ''),
+    pill(status.hid ? 'Курки и подсветка: работают' : 'Курки и подсветка: ждут', status.hid ? 'ok' : ''),
+    status.player && pill('Игрок: ' + status.player, 'plain'),
+  );
+  const log = document.getElementById('log');
+  if (!log) return;
+  const lines = [...status.log].reverse().map((line) => {
+    const time = new Date(line.at).toLocaleTimeString('ru-RU');
+    return h('div', {}, time + '  ', h('b', {}, logText(line)));
+  });
+  fill(log, lines.length ? lines : ['Пока пусто']);
+}
+
+async function poll() {
+  try {
+    const result = await api('GET', '/api/status');
+    state.status = result.status;
+    if (state.autostart !== result.autostart) {
+      state.autostart = result.autostart;
+      render();
+    } else {
+      renderStatus();
+    }
+  } catch {
+    renderStatus(true);
+  }
+}
+
+async function start() {
+  try {
+    state = await api('GET', '/api/state');
+    render();
+    setInterval(poll, 1000);
+  } catch (error) {
+    fill(document.getElementById('app'), h('div', { class: 'banner' }, 'Не удалось загрузить настройки: ' + error.message));
+  }
+}
+
+start();
+</script>
+</body>
+</html>
