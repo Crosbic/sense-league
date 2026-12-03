@@ -1,5 +1,6 @@
 /target
 /logs
 /local
+/dist
 /config.json
 /src/bin

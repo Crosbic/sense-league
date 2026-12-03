@@ -398,6 +398,9 @@ impl Config {
 
     pub fn load_or_create(path: &Path) -> Result<Self, Box<dyn Error>> {
         if !path.exists() {
+            if let Some(folder) = path.parent() {
+                fs::create_dir_all(folder)?;
+            }
             Self::default().save(path)?;
         }
         Self::load(path)

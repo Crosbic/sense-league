@@ -28,9 +28,10 @@ use tray_icon::{
     Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
     menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem},
 };
-use wry::{WebView, WebViewBuilder};
+use wry::{WebContext, WebView, WebViewBuilder};
 
 const TITLE: &str = "RL DualSense Haptics";
+const DATA_FOLDER: &str = "rl-dualsense-haptics";
 const ICON_SIZE: u32 = 32;
 const BLUE: [u8; 3] = [0x18, 0x73, 0xFF];
 const ORANGE: [u8; 3] = [0xE0, 0x6A, 0x18];
@@ -44,6 +45,7 @@ enum UserEvent {
 
 struct Settings {
     _webview: WebView,
+    _context: WebContext,
     window: Window,
 }
 
@@ -120,6 +122,10 @@ fn arg_value(args: &[String], name: &str) -> Option<String> {
         .cloned()
 }
 
+fn data_folder(variable: &str) -> Option<PathBuf> {
+    env::var_os(variable).map(|root| PathBuf::from(root).join(DATA_FOLDER))
+}
+
 fn config_path(args: &[String]) -> PathBuf {
     let chosen = arg_value(args, "--config")
         .map(PathBuf::from)
@@ -131,7 +137,10 @@ fn config_path(args: &[String]) -> PathBuf {
                 .flat_map(|exe| exe.ancestors().skip(1).take(3))
                 .map(|folder| folder.join("config.json"))
                 .collect();
-            let fallback = beside.first().cloned().unwrap_or_else(|| local.clone());
+            let fallback = data_folder("APPDATA")
+                .map(|folder| folder.join("config.json"))
+                .or_else(|| beside.first().cloned())
+                .unwrap_or_else(|| local.clone());
             std::iter::once(local)
                 .chain(beside)
                 .find(|candidate| candidate.exists())
@@ -165,7 +174,8 @@ fn open_settings(target: &EventLoopWindowTarget<UserEvent>, port: u16) -> Option
         .with_window_icon(icon)
         .build(target)
         .ok()?;
-    let webview = WebViewBuilder::new()
+    let mut context = WebContext::new(data_folder("LOCALAPPDATA").map(|folder| folder.join("webview")));
+    let webview = WebViewBuilder::new_with_web_context(&mut context)
         .with_url(page.as_str())
         .with_background_color((13, 17, 23, 255))
         .with_navigation_handler(move |url| url.starts_with(&origin))
@@ -173,6 +183,7 @@ fn open_settings(target: &EventLoopWindowTarget<UserEvent>, port: u16) -> Option
     match webview {
         Ok(webview) => Some(Settings {
             _webview: webview,
+            _context: context,
             window,
         }),
         Err(err) => {
