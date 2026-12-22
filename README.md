@@ -22,8 +22,10 @@ The settings window is in Russian for now.
 - Windows 10 or 11.
 - Rocket League with the Stats API enabled (see step 1 below). Tested with the Steam version.
 - A DualSense connected in one of two ways:
-  - **USB cable, directly.** No extra software is needed. This way has not been confirmed on a real controller yet.
-  - **Bluetooth through [DSX](https://dualsensex.com/)** in Virtual DualSense mode. This is the setup the app was tested on.
+  - **USB cable, directly.** No extra software is needed: body haptics, triggers and lightbar all work without DSX.
+  - **Bluetooth through [DSX](https://dualsensex.com/)** in Virtual DualSense mode.
+
+  Both ways were tested on a real controller.
 
   Plain Bluetooth without DSX does not work: Windows gets no haptics audio channels from the controller that way. The settings window tells you when it sees the controller on Bluetooth only.
 - DualSense Edge is recognised but untested.
@@ -56,9 +58,9 @@ Rocket League ── Stats API (WebSocket, 127.0.0.1:49124) ──▶ Sense Leag
 
 - Only what the Stats API exposes can be felt. Bumps between cars, the driving surface and the engine cannot be felt.
 - The Stats API has to be enabled by hand in the ini file.
-- Over a direct USB cable the game's own vibration and the haptics share the same actuators and may interrupt each other. If effects cut out or feel like plain rumble, turn off Controller Vibration in the game settings.
-- When you plug the controller in by cable, Windows may switch sound output to its speaker. Switch it back in the sound menu; the app finds the controller's audio device by itself.
-- Tested on one setup: Steam, Bluetooth through DSX. Reports from other setups are welcome in [issues](https://github.com/Crosbic/sense-league/issues).
+- Over a direct USB cable the game's own vibration and the haptics share the same actuators. They did not get in each other's way in our tests, but if effects cut out or feel like plain rumble, turn off Controller Vibration in the game settings.
+- When you plug the controller in by cable, Windows may switch sound output to its speaker. Switch it back in the sound menu: haptics keep working, because the app finds the controller's audio device by itself.
+- Tested on one PC with the Steam version, by USB cable and by Bluetooth through DSX. Reports from other setups are welcome in [issues](https://github.com/Crosbic/sense-league/issues).
 
 ## FAQ
 
@@ -68,7 +70,7 @@ Rocket League ── Stats API (WebSocket, 127.0.0.1:49124) ──▶ Sense Leag
 
 **Does it work with the Epic Games version?** Not tested. If you try it, please share the result in [issues](https://github.com/Crosbic/sense-league/issues).
 
-**Do I need DSX?** Only for Bluetooth. A direct USB cable is meant to work without it, but has not been confirmed on a real controller yet.
+**Do I need DSX?** Only for Bluetooth. With a USB cable everything works without it.
 
 **Does it work with DualShock 4, Xbox or other controllers?** No, only DualSense, and DualSense Edge is untested.
 

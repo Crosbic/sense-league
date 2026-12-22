@@ -7,7 +7,7 @@ use std::{
 };
 
 use cpal::{
-    Device, ErrorKind, FromSample, OutputCallbackInfo, SampleFormat, SizedSample, Stream,
+    Device, DeviceId, ErrorKind, FromSample, OutputCallbackInfo, SampleFormat, SizedSample, Stream,
     StreamConfig,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
@@ -17,6 +17,7 @@ use crate::mixer::{Command, Mixer};
 
 pub struct Output {
     pub description: String,
+    id: Option<DeviceId>,
     commands: Producer<Command>,
     failed: Arc<AtomicBool>,
     _stream: Stream,
@@ -25,6 +26,13 @@ pub struct Output {
 impl Output {
     pub fn failed(&self) -> bool {
         self.failed.load(Ordering::Relaxed)
+    }
+
+    pub fn is_default(&self) -> bool {
+        let default = cpal::default_host()
+            .default_output_device()
+            .and_then(|device| device.id().ok());
+        self.id.is_some() && self.id == default
     }
 
     pub fn send(&mut self, command: Command) {
@@ -91,6 +99,7 @@ pub fn open(needle: &str) -> Result<Output, Box<dyn Error>> {
 
     Ok(Output {
         description,
+        id: device.id().ok(),
         commands,
         failed,
         _stream: stream,

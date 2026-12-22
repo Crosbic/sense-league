@@ -52,6 +52,7 @@ pub struct Status {
     pub active: bool,
     pub audio: Option<String>,
     pub audio_error: Option<String>,
+    pub audio_default: bool,
     pub hid: bool,
     pub wireless: bool,
     pub player: Option<String>,
@@ -185,6 +186,8 @@ struct Engine {
     output: Option<Output>,
     audio_error: Option<String>,
     audio_attempt: Option<Instant>,
+    audio_default: bool,
+    default_checked: Option<Instant>,
     dry: bool,
     active: bool,
     testing: bool,
@@ -213,6 +216,8 @@ impl Engine {
             output: None,
             audio_error: None,
             audio_attempt: None,
+            audio_default: false,
+            default_checked: None,
             dry: options.dry,
             active: false,
             testing: false,
@@ -276,6 +281,8 @@ impl Engine {
         } else {
             self.output = None;
             self.audio_error = None;
+            self.audio_default = false;
+            self.default_checked = None;
             self.boost_on = false;
             self.supersonic_on = false;
             self.send_hid(HidCommand::Hold(None));
@@ -286,6 +293,7 @@ impl Engine {
             if !active {
                 status.audio = None;
                 status.audio_error = None;
+                status.audio_default = false;
             }
         });
     }
@@ -633,6 +641,34 @@ impl Engine {
                     }
                 }
             }
+        }
+        self.check_default();
+    }
+
+    fn check_default(&mut self) {
+        let is_default = match &self.output {
+            Some(output) => {
+                if self
+                    .default_checked
+                    .is_some_and(|checked| checked.elapsed() < Duration::from_secs(2))
+                {
+                    return;
+                }
+                self.default_checked = Some(Instant::now());
+                output.is_default()
+            }
+            None => {
+                self.default_checked = None;
+                false
+            }
+        };
+        if self.audio_default == is_default {
+            return;
+        }
+        self.audio_default = is_default;
+        self.update(|status| status.audio_default = is_default);
+        if is_default {
+            self.log("audio: controller is the default Windows output");
         }
     }
 }
