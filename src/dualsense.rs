@@ -123,6 +123,15 @@ pub fn trigger_vibration(position: u8, amplitude: u8, frequency: u8) -> TriggerE
     zoned(0x26, position, amplitude.min(8) - 1, frequency)
 }
 
+pub fn led_color(rgb: [u8; 3], gamma: f32) -> [u8; 3] {
+    let peak = f32::from(rgb[0].max(rgb[1]).max(rgb[2]));
+    if peak == 0.0 {
+        return rgb;
+    }
+    let gamma = gamma.clamp(1.0, 5.0);
+    rgb.map(|channel| ((f32::from(channel) / peak).powf(gamma) * peak).round() as u8)
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OutputState {
     pub right_trigger: Option<TriggerEffect>,
@@ -146,4 +155,19 @@ pub fn usb_report(state: &OutputState) -> [u8; USB_REPORT_SIZE] {
         report[LIGHTBAR..LIGHTBAR + rgb.len()].copy_from_slice(&rgb);
     }
     report
+}
+
+#[cfg(test)]
+mod tests {
+    use super::led_color;
+
+    #[test]
+    fn led_color_deepens_mixed_colors_only() {
+        assert_eq!(led_color([0x18, 0x73, 0xFF], 2.2), [1, 44, 255]);
+        assert_eq!(led_color([0xC2, 0x64, 0x18], 2.2), [194, 45, 2]);
+        for same in [[0, 0, 0], [0, 255, 0], [0, 0, 255], [149, 149, 149]] {
+            assert_eq!(led_color(same, 2.2), same);
+        }
+        assert_eq!(led_color([24, 115, 255], 1.0), [24, 115, 255]);
+    }
 }

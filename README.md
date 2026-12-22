@@ -12,10 +12,10 @@ Sense League is a small Windows tray app for the PS5 DualSense controller. It is
 - **Continuous effects.** A steady hum while boost is burning and a light tremble at supersonic speed.
 - **Adaptive triggers.** Vibration or a kick in the trigger on hits and demolitions, vibration while boosting. The effect moves to L2 by itself when you drive in reverse.
 - **Lightbar.** Your team colour, flashes on goals and on the match result.
-- **Settings window.** For every event: on/off, one of 15 feedback patterns, strength, trigger mode and strength, and a "Test" button that plays the effect without the game. Master strength, weak-hit threshold and jump button are configurable too. Changes apply immediately.
+- **Settings window.** For every event: on/off, one of 15 feedback patterns, strength, trigger mode and strength, and a "Test" button that plays the effect without the game. Master strength, weak-hit threshold and jump button are configurable too. Changes apply immediately. The window follows the Windows light or dark theme, transparency and accent colour; the last two can be turned off.
 - **Starts and stops with the game.** The app sleeps in the tray while Rocket League is closed and wakes up when the game starts. Optional autostart with Windows.
 
-The settings window is in Russian for now.
+The app is available in English and Russian. It starts in your Windows language; you can pick another one in the settings (gear → General → Language). To add a language, copy [src/lang/en.rs](src/lang/en.rs), translate it and list it in [src/lang.rs](src/lang.rs).
 
 ## Requirements
 
@@ -29,7 +29,6 @@ The settings window is in Russian for now.
 
   Plain Bluetooth without DSX does not work: Windows gets no haptics audio channels from the controller that way. The settings window tells you when it sees the controller on Bluetooth only.
 - DualSense Edge is recognised but untested.
-- WebView2 for the settings window (built into Windows 11). Without it the settings open in your browser.
 
 ## Install and first run
 
@@ -38,7 +37,7 @@ The settings window is in Russian for now.
 3. The settings window opens and an icon appears in the tray: grey means waiting for the game, blue means working, orange means the game is running but the controller was not found. Use the "Test" buttons to feel the effects without the game.
 4. Start Rocket League. Haptics turn on by themselves. To launch the app with Windows, enable the autostart switch in the settings or in the tray menu.
 
-**Updating.** Exit the old version from its tray icon before you start the new exe, otherwise the old one keeps running. If you use autostart, turn it on again in the new version. Your settings are kept.
+**Updating.** Exit the old version from its tray icon before you start the new exe, otherwise both may run at once. If you use autostart, turn it on again in the new version. Your settings are kept.
 
 ## How it works
 
@@ -52,7 +51,7 @@ Rocket League ── Stats API (WebSocket, 127.0.0.1:49124) ──▶ Sense Leag
 - **Body haptics.** The DualSense voice-coil actuators are driven by sound: the app plays short waveforms into channels 3 and 4 of the controller's audio device. Game sound is not affected.
 - **Triggers and lightbar.** Sent as a regular DualSense HID output report.
 - **Jumps.** The Stats API does not report jumps, so they come from the jump button on the controller itself.
-- **Settings.** The window is a local page served on `127.0.0.1:49140`. The app opens nothing to the network and talks only to the Stats API on the same PC.
+- **Settings.** A native Windows window drawn with Direct2D, with no browser inside. The app opens no ports and talks only to the Stats API on the same PC.
 
 ## Limitations
 
@@ -83,9 +82,8 @@ Rocket League ── Stats API (WebSocket, 127.0.0.1:49124) ──▶ Sense Leag
 ## Where data is stored
 
 - Settings: `%APPDATA%\rl-dualsense-haptics\config.json`. If a `config.json` lies next to the exe, that one is used instead.
-- Settings window data: `%LOCALAPPDATA%\rl-dualsense-haptics\webview`.
 
-To uninstall: turn autostart off, choose exit in the tray menu, delete the exe and the two folders above.
+To uninstall: turn autostart off, choose exit in the tray menu, delete the exe and the folder above. Versions 1.0 and 1.1 also left the `%LOCALAPPDATA%\rl-dualsense-haptics` folder; it is no longer used and can be deleted.
 
 ## Build from source
 

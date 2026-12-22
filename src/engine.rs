@@ -11,13 +11,12 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use serde::Serialize;
 use tungstenite::{Message, connect};
 
 use crate::{
     audio::{self, Output},
     config::{Config, Effect, LightColor, TriggerPulse},
-    dualsense::{TriggerEffect, button, trigger_feedback, trigger_vibration},
+    dualsense::{TriggerEffect, button, led_color, trigger_feedback, trigger_vibration},
     hid::{self, HidCommand, PadEvent, Side},
     mixer::{Command, Pulse},
     presets, protocol,
@@ -37,16 +36,17 @@ pub enum Input {
     Test(String),
     Reload,
     Wake,
+    Rest,
     Quit,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LogLine {
     pub at: u64,
     pub text: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Status {
     pub link: bool,
     pub active: bool,
@@ -352,7 +352,8 @@ impl Engine {
     fn sync_light(&mut self) {
         let team = self.team.filter(|_| self.config.hid.team_color);
         let base = team.map(|team| team.mine).or(self.config.hid.idle_color);
-        self.send_hid(HidCommand::Base(base));
+        let gamma = self.config.hid.light_gamma;
+        self.send_hid(HidCommand::Base(base.map(|rgb| led_color(rgb, gamma))));
     }
 
     fn resolve_color(&self, color: &LightColor, scale: f32) -> Option<[u8; 3]> {
@@ -366,6 +367,7 @@ impl Engine {
                 _ => return None,
             },
         };
+        let rgb = led_color(rgb, self.config.hid.light_gamma);
         Some(rgb.map(|channel| (f32::from(channel) * scale.clamp(0.0, 1.0)).round() as u8))
     }
 
@@ -751,6 +753,7 @@ pub fn run(
             }
             Ok(Input::Reload) => engine.reload(),
             Ok(Input::Wake) => awake_until = Some(Instant::now() + WAKE),
+            Ok(Input::Rest) => awake_until = None,
             Ok(Input::Quit) | Err(RecvTimeoutError::Disconnected) => break,
             Err(RecvTimeoutError::Timeout) => {}
         }

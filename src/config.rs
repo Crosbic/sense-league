@@ -319,6 +319,7 @@ pub struct HidConfig {
     pub enabled: bool,
     pub team_color: bool,
     pub idle_color: Option<[u8; 3]>,
+    pub light_gamma: f32,
 }
 
 impl Default for HidConfig {
@@ -327,6 +328,7 @@ impl Default for HidConfig {
             enabled: true,
             team_color: true,
             idle_color: Some([0, 0, 255]),
+            light_gamma: 2.2,
         }
     }
 }
@@ -347,13 +349,19 @@ impl Default for InputConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
-pub struct AppConfig {
-    pub ui_port: u16,
+pub struct LookConfig {
+    pub language: Option<String>,
+    pub transparency: bool,
+    pub system_accent: bool,
 }
 
-impl Default for AppConfig {
+impl Default for LookConfig {
     fn default() -> Self {
-        Self { ui_port: 49140 }
+        Self {
+            language: None,
+            transparency: true,
+            system_accent: true,
+        }
     }
 }
 
@@ -368,7 +376,7 @@ pub struct Config {
     pub scales: Scales,
     pub hid: HidConfig,
     pub input: InputConfig,
-    pub app: AppConfig,
+    pub look: LookConfig,
     pub effects: Effects,
     pub layers: Layers,
 }
@@ -384,7 +392,7 @@ impl Default for Config {
             scales: Scales::default(),
             hid: HidConfig::default(),
             input: InputConfig::default(),
-            app: AppConfig::default(),
+            look: LookConfig::default(),
             effects: Effects::default(),
             layers: Layers::default(),
         }
@@ -407,7 +415,41 @@ impl Config {
     }
 
     pub fn save(&self, path: &Path) -> Result<(), Box<dyn Error>> {
-        fs::write(path, serde_json::to_string_pretty(self)? + "\n")?;
+        let draft = path.with_extension("json.tmp");
+        fs::write(&draft, serde_json::to_string_pretty(self)? + "\n")?;
+        fs::rename(&draft, path)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saving_never_exposes_a_partial_file() {
+        let folder = std::env::temp_dir().join(format!("sense-league-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("config.json");
+        Config::default().save(&path).unwrap();
+        let writer = std::thread::spawn({
+            let path = path.clone();
+            move || (0..300).all(|_| Config::default().save(&path).is_ok())
+        });
+        let mut failures = Vec::new();
+        while !writer.is_finished() {
+            if let Err(error) = Config::load(&path) {
+                failures.push(error.to_string());
+            }
+        }
+        let saved = writer.join().unwrap();
+        fs::remove_dir_all(&folder).unwrap();
+        assert!(
+            failures.is_empty(),
+            "{} bad reads: {}",
+            failures.len(),
+            failures[0]
+        );
+        assert!(saved);
     }
 }
