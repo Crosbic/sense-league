@@ -53,6 +53,7 @@ pub struct Status {
     pub audio: Option<String>,
     pub audio_error: Option<String>,
     pub hid: bool,
+    pub wireless: bool,
     pub player: Option<String>,
     pub team: Option<[u8; 3]>,
     pub config_error: Option<String>,
@@ -700,6 +701,12 @@ pub fn run(
                 } else {
                     "hid: disconnected"
                 });
+            }
+            Ok(Input::Pad(PadEvent::Wireless(wireless))) => {
+                engine.update(|status| status.wireless = wireless);
+                if wireless {
+                    engine.log("hid: controller is on Bluetooth, needs USB cable or DSX");
+                }
             }
             Ok(Input::Test(line)) => {
                 if !engine.test(&line) {

@@ -25,16 +25,18 @@ The settings window is in Russian for now.
   - **USB cable, directly.** No extra software is needed. This way has not been confirmed on a real controller yet.
   - **Bluetooth through [DSX](https://dualsensex.com/)** in Virtual DualSense mode. This is the setup the app was tested on.
 
-  Plain Bluetooth without DSX does not work: Windows gets no haptics audio channels from the controller that way. Versions after 1.0 say so in the settings window when they see the controller on Bluetooth only.
+  Plain Bluetooth without DSX does not work: Windows gets no haptics audio channels from the controller that way. The settings window tells you when it sees the controller on Bluetooth only.
 - DualSense Edge is recognised but untested.
 - WebView2 for the settings window (built into Windows 11). Without it the settings open in your browser.
 
 ## Install and first run
 
 1. Close the game. Open `Documents\My Games\Rocket League\TAGame\Config\TAStatsAPI.ini` and in the `[TAGame.MatchStatsExporter_TA]` section set `PacketSendRate=60`. Leave the ports as they are: `Port=49123`, `WebPort=49124`. The game reads this file only at startup. If you do not have the file, see the [official Stats API page](https://www.rocketleague.com/en/developer/stats-api).
-2. Download the exe from [releases](https://github.com/Crosbic/sense-league/releases/latest) and run it. There is no installer. In release 1.0 the app still has its old name, RL DualSense Haptics, and the file is `RLDualSenseHaptics-1.0.exe`. The file is not signed, so Windows SmartScreen may warn you: "More info" → "Run anyway".
+2. Download the exe from [releases](https://github.com/Crosbic/sense-league/releases/latest) and run it. There is no installer. The file is not signed, so Windows SmartScreen may warn you: "More info" → "Run anyway".
 3. The settings window opens and an icon appears in the tray: grey means waiting for the game, blue means working, orange means the game is running but the controller was not found. Use the "Test" buttons to feel the effects without the game.
 4. Start Rocket League. Haptics turn on by themselves. To launch the app with Windows, enable the autostart switch in the settings or in the tray menu.
+
+**Updating.** Exit the old version from its tray icon before you start the new exe, otherwise the old one keeps running. If you use autostart, turn it on again in the new version. Your settings are kept.
 
 ## How it works
 

@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use hidapi::{BusType, HidApi, HidDevice};
+use hidapi::{BusType, DeviceInfo, HidApi, HidDevice};
 
 use crate::dualsense::{
     OutputState, PRODUCT_IDS, PadState, TriggerEffect, USB_INPUT_REPORT_SIZE, VENDOR_ID,
@@ -66,6 +66,7 @@ pub enum HidCommand {
 pub enum PadEvent {
     Pressed,
     Link(bool),
+    Wireless(bool),
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -89,6 +90,7 @@ struct Worker {
     device: Option<HidDevice>,
     attempt: Option<Instant>,
     error: Option<String>,
+    wireless: bool,
     pad: PadState,
     watch: Option<(usize, u8)>,
     base: Option<[u8; 3]>,
@@ -98,26 +100,46 @@ struct Worker {
     sent: Sent,
 }
 
+fn is_gamepad(info: &DeviceInfo) -> bool {
+    info.vendor_id() == VENDOR_ID
+        && PRODUCT_IDS.contains(&info.product_id())
+        && info.usage_page() == 0x01
+        && info.usage() == 0x05
+}
+
 impl Worker {
-    fn open(&mut self) -> Result<HidDevice, String> {
+    fn open(&mut self) -> Result<HidDevice, (String, bool)> {
         if self.api.is_none() {
-            self.api = Some(HidApi::new().map_err(|err| err.to_string())?);
+            self.api = Some(HidApi::new().map_err(|err| (err.to_string(), false))?);
         }
         let Some(api) = self.api.as_mut() else {
-            return Err("hid api unavailable".to_string());
+            return Err(("hid api unavailable".to_string(), false));
         };
-        api.refresh_devices().map_err(|err| err.to_string())?;
-        let info = api
+        api.refresh_devices()
+            .map_err(|err| (err.to_string(), false))?;
+        let wired = api
             .device_list()
-            .find(|info| {
-                info.vendor_id() == VENDOR_ID
-                    && PRODUCT_IDS.contains(&info.product_id())
-                    && info.usage_page() == 0x01
-                    && info.usage() == 0x05
-                    && matches!(info.bus_type(), BusType::Usb)
-            })
-            .ok_or("no USB DualSense gamepad interface found")?;
-        info.open_device(api).map_err(|err| err.to_string())
+            .find(|info| is_gamepad(info) && matches!(info.bus_type(), BusType::Usb));
+        let Some(info) = wired else {
+            let wireless = api
+                .device_list()
+                .any(|info| is_gamepad(info) && matches!(info.bus_type(), BusType::Bluetooth));
+            let text = if wireless {
+                "DualSense is on Bluetooth: connect it by USB cable or through DSX"
+            } else {
+                "no USB DualSense gamepad interface found"
+            };
+            return Err((text.to_string(), wireless));
+        };
+        info.open_device(api)
+            .map_err(|err| (err.to_string(), false))
+    }
+
+    fn set_wireless(&mut self, wireless: bool) {
+        if self.wireless != wireless {
+            self.wireless = wireless;
+            (self.events)(PadEvent::Wireless(wireless));
+        }
     }
 
     fn connect(&mut self) {
@@ -138,12 +160,14 @@ impl Worker {
                 self.device = Some(device);
                 self.error = None;
                 self.sent = Sent::default();
+                self.set_wireless(false);
             }
-            Err(text) => {
+            Err((text, wireless)) => {
                 if self.error.as_deref() != Some(text.as_str()) {
                     println!("hid: {text}");
                     self.error = Some(text);
                 }
+                self.set_wireless(wireless);
             }
         }
     }
@@ -268,6 +292,9 @@ impl Worker {
                     self.attempt = None;
                     self.error = None;
                 }
+                if !enabled {
+                    self.set_wireless(false);
+                }
                 self.enabled = enabled;
             }
             HidCommand::Base(color) => self.base = color,
@@ -339,6 +366,7 @@ pub fn spawn(
             device: None,
             attempt: None,
             error: None,
+            wireless: false,
             pad: PadState::default(),
             watch: None,
             base: None,

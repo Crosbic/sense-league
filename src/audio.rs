@@ -39,23 +39,41 @@ fn describe(device: &Device) -> String {
         .unwrap_or_default()
 }
 
+const KNOWN_NAME: &str = "wireless controller";
+
+fn rank(description: &str, needle: &str) -> Option<usize> {
+    let description = description.to_lowercase();
+    if !needle.is_empty() && description.contains(needle) {
+        Some(0)
+    } else if description.contains(KNOWN_NAME) {
+        Some(1)
+    } else {
+        None
+    }
+}
+
 pub fn open(needle: &str) -> Result<Output, Box<dyn Error>> {
-    let needle = needle.to_lowercase();
+    let needle = needle.trim().to_lowercase();
     let host = cpal::default_host();
-    let mut found = None;
+    let mut found: Option<(usize, Device, String)> = None;
     for device in host.output_devices()? {
         let description = describe(&device);
         let channels = device
             .default_output_config()
             .map(|config| config.channels())
             .unwrap_or(0);
-        if channels >= 4 && description.to_lowercase().contains(&needle) {
-            found = Some((device, description));
-            break;
+        if channels < 4 {
+            continue;
+        }
+        let Some(rank) = rank(&description, &needle) else {
+            continue;
+        };
+        if found.as_ref().is_none_or(|(best, _, _)| rank < *best) {
+            found = Some((rank, device, description));
         }
     }
-    let (device, description) =
-        found.ok_or_else(|| format!("no output device with 4+ channels matches \"{needle}\""))?;
+    let (_, device, description) =
+        found.ok_or("no DualSense output device with 4+ channels found")?;
 
     let supported = device.default_output_config()?;
     let format = supported.sample_format();

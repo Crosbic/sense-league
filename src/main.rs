@@ -30,7 +30,7 @@ use tray_icon::{
 };
 use wry::{WebContext, WebView, WebViewBuilder};
 
-const TITLE: &str = "RL DualSense Haptics";
+const TITLE: &str = "Sense League";
 const DATA_FOLDER: &str = "rl-dualsense-haptics";
 const ICON_SIZE: u32 = 32;
 const BLUE: [u8; 3] = [0x18, 0x73, 0xFF];

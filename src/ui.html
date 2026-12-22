@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RL DualSense Haptics</title>
+<title>Sense League</title>
 <style>
 :root {
   color-scheme: dark;
@@ -174,7 +174,7 @@ button.danger:hover { border-color: var(--red); }
 </head>
 <body>
 <header>
-  <h1>RL DualSense Haptics</h1>
+  <h1>Sense League</h1>
   <div class="pills" id="pills"></div>
   <div class="save" id="save"></div>
 </header>
@@ -523,6 +523,7 @@ function renderStatus(offline) {
     pill(status.link ? 'Игра подключена' : 'Игра не запущена', status.link ? 'ok' : ''),
     pill(status.audio ? 'Вибрация: работает' : status.audio_error ? 'Вибрация: контроллер не найден' : 'Вибрация: ждёт', status.audio ? 'ok' : status.audio_error ? 'bad' : ''),
     pill(status.hid ? 'Курки и подсветка: работают' : 'Курки и подсветка: ждут', status.hid ? 'ok' : ''),
+    status.wireless && !status.hid && pill('Контроллер подключён по\u00a0Bluetooth: нужен кабель USB или\u00a0DSX', 'bad'),
     status.player && pill('Игрок: ' + status.player, 'plain'),
   );
   const log = document.getElementById('log');
