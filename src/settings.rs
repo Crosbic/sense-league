@@ -32,6 +32,7 @@ use windows::{
                 TrackMouseEvent, VK_DOWN, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB,
                 VK_UP,
             },
+            Shell::ShellExecuteW,
             WindowsAndMessaging::{
                 AppendMenuW, CheckMenuRadioItem, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
                 DestroyMenu, DestroyWindow, GetClientRect, GetCursorPos, IDC_ARROW, IDYES,
@@ -60,6 +61,7 @@ use crate::{
     paint::{Canvas, DARK, LIGHT, Painter, Palette, Rect, Style},
     presets,
     tray::{self, Context, TITLE},
+    update::{Problem, Stage},
 };
 
 const CLASS: PCWSTR = w!("SenseLeagueSettings");
@@ -205,6 +207,9 @@ enum Id {
     Autostart,
     Transparency,
     SystemAccent,
+    Updates,
+    Update,
+    News,
     Reset,
 }
 
@@ -293,6 +298,7 @@ struct Settings {
     config_error: Option<String>,
     save_error: Option<String>,
     status: Status,
+    stage: Stage,
     autostart: bool,
     page: Page,
     items: Vec<Item>,
@@ -351,6 +357,11 @@ pub fn show(context: &Context) {
         let _ = SetForegroundWindow(window);
     }
     tray::refresh();
+}
+
+pub fn show_general(context: &Context) {
+    show(context);
+    with(|settings| settings.go(Page::General));
 }
 
 pub fn close() {
@@ -420,6 +431,7 @@ fn open(context: &Context) -> Result<HWND> {
             config_error,
             save_error: None,
             status: Status::default(),
+            stage: Stage::default(),
             autostart: false,
             page: Page::Event(0),
             items: Vec::new(),
@@ -654,8 +666,10 @@ impl Settings {
             .map(|status| status.clone())
             .unwrap_or_default();
         let autostart = autostart::enabled(&self.context.config_path);
-        if status != self.status || autostart != self.autostart {
+        let stage = self.context.updater.stage();
+        if status != self.status || autostart != self.autostart || stage != self.stage {
             self.status = status;
+            self.stage = stage;
             self.autostart = autostart;
             self.invalidate();
         }
@@ -984,6 +998,21 @@ impl Settings {
                 self.restyle();
                 self.changed();
             }
+            Id::Updates => {
+                self.config.update.check = !self.config.update.check;
+                self.context.updater.automatic(self.config.update.check);
+                self.changed();
+            }
+            Id::Update => {
+                self.context.updater.advance();
+                self.tick();
+            }
+            Id::News => {
+                if let Some(release) = self.stage.release() {
+                    let page = HSTRING::from(&release.page);
+                    unsafe { ShellExecuteW(None, w!("open"), &page, None, None, SW_SHOWNORMAL) };
+                }
+            }
             Id::Autostart => {
                 let path = self.context.config_path.clone();
                 match autostart::set(!self.autostart, &path) {
@@ -1010,6 +1039,7 @@ impl Settings {
             device: std::mem::take(&mut self.config.device),
             player_name: self.config.player_name.take(),
             look: self.config.look.clone(),
+            update: self.config.update.clone(),
             ..defaults
         };
         self.changed();
@@ -1074,6 +1104,7 @@ impl Settings {
             Id::Autostart => self.autostart,
             Id::Transparency => self.config.look.transparency,
             Id::SystemAccent => self.config.look.system_accent,
+            Id::Updates => self.config.update.check,
             _ => self.config.hid.team_color,
         };
         let width = w - INSET * 3.0 - TOGGLE.0;
@@ -1253,6 +1284,24 @@ impl Settings {
             self.text(Pane::Header, rect, text, Style::Note, Ink::Text);
             y += height + 12.0;
         }
+        if self.stage.release().is_some() || self.stage == Stage::Ready {
+            let (notice, ink) = self.update_state();
+            let (length, _) = self.measure(&notice, Style::Body, 1000.0);
+            let length = length.min(width - 330.0);
+            let dot = Rect::new(20.0, y + 12.0, 8.0, 8.0);
+            self.push(Pane::Header, None, dot, Kind::Dot(ink), false);
+            let rect = Rect::new(36.0, y, length + 4.0, 32.0);
+            self.text(Pane::Header, rect, notice, Style::Body, Ink::Text);
+            let mut left = rect.right() + 14.0;
+            for (label, id) in self.update_buttons() {
+                let (length, _) = self.measure(label, Style::Center, 1000.0);
+                let rect = Rect::new(left, y, length + 28.0, 32.0);
+                let kind = Kind::Button(label.to_string());
+                self.push(Pane::Header, Some(id), rect, kind, false);
+                left = rect.right() + 8.0;
+            }
+            y += 44.0;
+        }
         y
     }
 
@@ -1413,6 +1462,11 @@ impl Settings {
             let y = this.divider(x, y, w);
             this.switch(text.accent.0, text.accent.1, Id::SystemAccent, x, y, w)
         });
+        let y = self.panel(x, y, w, |this, y| {
+            let y = this.switch(text.updates.0, text.updates.1, Id::Updates, x, y, w);
+            let y = this.divider(x, y, w);
+            this.layout_update(x, y, w)
+        });
         let y = self.button(text.reset, Id::Reset, x, y) + 18.0;
         let about = format!(
             "{}: {}\n{TITLE} {} · © 2026 Crosbic · GNU GPL v3",
@@ -1424,6 +1478,52 @@ impl Settings {
         let rect = Rect::new(x, y, w, height + 2.0);
         self.text(Pane::Main, rect, about, Style::Note, Ink::Muted);
         y + height
+    }
+
+    fn update_state(&self) -> (String, Ink) {
+        let text = lang::text();
+        match &self.stage {
+            Stage::Unknown => (text.update_unknown.to_string(), Ink::Muted),
+            Stage::Checking => (text.update_checking.to_string(), Ink::Muted),
+            Stage::Latest => (text.update_latest.to_string(), Ink::Muted),
+            Stage::Available(release) => ((text.update_available)(&release.version), Ink::Green),
+            Stage::Loading(_, percent) => ((text.update_loading)(*percent), Ink::Muted),
+            Stage::Ready => (text.update_ready.to_string(), Ink::Muted),
+            Stage::Failed(_, Problem::Network(_)) => (text.update_network.to_string(), Ink::Red),
+            Stage::Failed(_, Problem::Damaged) => (text.update_damaged.to_string(), Ink::Red),
+            Stage::Failed(_, Problem::Write(error)) => ((text.update_write)(error), Ink::Red),
+        }
+    }
+
+    fn update_buttons(&self) -> Vec<(&'static str, Id)> {
+        let text = lang::text();
+        if self.stage.busy() {
+            Vec::new()
+        } else if self.stage.release().is_some() {
+            vec![(text.install, Id::Update), (text.whats_new, Id::News)]
+        } else {
+            vec![(text.check_now, Id::Update)]
+        }
+    }
+
+    fn layout_update(&mut self, x: f32, y: f32, w: f32) -> f32 {
+        let text = lang::text();
+        let (state, ink) = self.update_state();
+        let mut right = x + w - INSET;
+        for (label, id) in self.update_buttons() {
+            let (length, _) = self.measure(label, Style::Center, 1000.0);
+            let rect = Rect::new(right - length - 28.0, y + 12.0, length + 28.0, 32.0);
+            let kind = Kind::Button(label.to_string());
+            self.push(Pane::Main, Some(id), rect, kind, false);
+            right = rect.x - 8.0;
+        }
+        let width = right - x - INSET;
+        let version = format!("{} {}", text.version, env!("CARGO_PKG_VERSION"));
+        let title_rect = Rect::new(x + INSET, y + 8.0, width, 20.0);
+        let state_rect = Rect::new(x + INSET, y + 29.0, width, 16.0);
+        self.text(Pane::Main, title_rect, version, Style::Body, Ink::Text);
+        self.text(Pane::Main, state_rect, state, Style::Caption, ink);
+        y + 56.0
     }
 
     fn layout_status(&mut self, x: f32, y: f32, w: f32) -> f32 {

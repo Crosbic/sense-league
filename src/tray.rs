@@ -10,9 +10,10 @@ use windows::{
         UI::{
             HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
             Shell::{
-                NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
-                NIM_SETVERSION, NIN_SELECT, NINF_KEY, NOTIFY_ICON_MESSAGE, NOTIFYICON_VERSION_4,
-                NOTIFYICONDATAW, Shell_NotifyIconW,
+                NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_RESPECT_QUIET_TIME,
+                NIIF_USER, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NIN_BALLOONUSERCLICK,
+                NIN_SELECT, NINF_KEY, NOTIFY_ICON_MESSAGE, NOTIFYICON_VERSION_4, NOTIFYICONDATAW,
+                Shell_NotifyIconW,
             },
             WindowsAndMessaging::{
                 AllowSetForegroundWindow, AppendMenuW, CreateIconIndirect, CreatePopupMenu,
@@ -33,6 +34,7 @@ use crate::{
     autostart,
     engine::{Input, SharedStatus},
     lang, settings,
+    update::{Stage, Updater},
 };
 
 pub const TITLE: &str = "Sense League";
@@ -47,6 +49,7 @@ const ALLOW_DARK: i32 = 1;
 const COMMAND_SETTINGS: usize = 1;
 const COMMAND_AUTOSTART: usize = 2;
 const COMMAND_QUIT: usize = 3;
+const COMMAND_UPDATE: usize = 4;
 const BLUE: [u8; 3] = [0x18, 0x73, 0xFF];
 const ORANGE: [u8; 3] = [0xE0, 0x6A, 0x18];
 const GREY: [u8; 3] = [0x6B, 0x72, 0x80];
@@ -56,6 +59,7 @@ pub struct Context {
     pub config_path: PathBuf,
     pub inputs: Sender<Input>,
     pub status: SharedStatus,
+    pub updater: Updater,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -99,11 +103,34 @@ impl Mood {
     }
 }
 
+const SAMPLES: usize = 6;
+const ICON_SPAN: f32 = 276.0;
+const PAD_LIFT: f32 = 12.0;
+const PAD_EDGE: [(f32, f32); 16] = [
+    (0.0, -45.0),
+    (40.0, -45.0),
+    (55.6, -50.9),
+    (73.8, -50.1),
+    (88.0, -42.0),
+    (101.4, -13.4),
+    (111.3, 24.1),
+    (114.0, 58.0),
+    (109.2, 72.2),
+    (99.8, 78.8),
+    (88.4, 77.4),
+    (78.0, 68.0),
+    (69.0, 53.9),
+    (60.4, 42.7),
+    (50.0, 36.0),
+    (0.0, 36.0),
+];
+
 struct Tray {
     window: HWND,
     context: Context,
     taskbar_created: u32,
     tooltip: String,
+    announced: Option<String>,
     icon: HICON,
 }
 
@@ -111,17 +138,40 @@ thread_local! {
     static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) };
 }
 
+fn on_pad(x: f32, y: f32) -> bool {
+    let x = x.abs();
+    if (x - 40.0).hypot(y - 10.0) < 17.0 {
+        return false;
+    }
+    let mut inside = false;
+    let mut last = PAD_EDGE[PAD_EDGE.len() - 1];
+    for point in PAD_EDGE {
+        if (point.1 > y) != (last.1 > y) {
+            let slope = (last.0 - point.0) / (last.1 - point.1);
+            inside ^= x < point.0 + slope * (y - point.1);
+        }
+        last = point;
+    }
+    inside
+}
+
 fn icon_pixels(color: [u8; 3], size: usize) -> Vec<u8> {
-    let scale = size as f32 / 32.0;
+    let step = ICON_SPAN / size as f32;
     let center = (size as f32 - 1.0) / 2.0;
     let mut pixels = vec![0u8; size * size * 4];
     for y in 0..size {
         for x in 0..size {
             let distance = (x as f32 - center).hypot(y as f32 - center);
-            let disc = (15.5 * scale - distance).clamp(0.0, 1.0);
-            let ring = (2.0 * scale - (distance - 8.5 * scale).abs()).clamp(0.0, 1.0);
-            let dot = (3.5 * scale - distance).clamp(0.0, 1.0);
-            let white = ring.max(dot);
+            let disc = (size as f32 * 0.485 + 0.5 - distance).clamp(0.0, 1.0);
+            let covered = (0..SAMPLES * SAMPLES)
+                .filter(|sample| {
+                    let part = |index: usize| (index as f32 + 0.5) / SAMPLES as f32 - 0.5;
+                    let left = (x as f32 - center + part(sample % SAMPLES)) * step;
+                    let top = (y as f32 - center + part(sample / SAMPLES)) * step;
+                    on_pad(left, top + PAD_LIFT)
+                })
+                .count();
+            let white = covered as f32 / (SAMPLES * SAMPLES) as f32;
             let offset = (y * size + x) * 4;
             for (channel, value) in color.iter().rev().enumerate() {
                 let mixed = f32::from(*value) * (1.0 - white) + 255.0 * white;
@@ -205,6 +255,7 @@ pub fn run(context: Context, show: bool) -> Result<()> {
             context: context.clone(),
             taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")),
             tooltip: mood.tooltip(),
+            announced: None,
             icon: tray_icon(window, mood),
         }));
         let added = notify(window, NIM_ADD);
@@ -239,9 +290,7 @@ fn notify(window: HWND, action: NOTIFY_ICON_MESSAGE) -> bool {
             hIcon: tray.icon,
             ..Default::default()
         };
-        let tip: Vec<u16> = tray.tooltip.encode_utf16().collect();
-        let length = tip.len().min(data.szTip.len() - 1);
-        data.szTip[..length].copy_from_slice(&tip[..length]);
+        write_text(&mut data.szTip, &tray.tooltip);
         let done = unsafe { Shell_NotifyIconW(action, &data) }.as_bool();
         if action == NIM_ADD {
             data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
@@ -273,6 +322,55 @@ pub fn refresh() {
     }
 }
 
+fn follow_update(window: HWND) {
+    let Some(context) = context() else { return };
+    match context.updater.stage() {
+        Stage::Ready => {
+            context.updater.reopen_window(settings::is_open());
+            let _ = unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+        }
+        Stage::Available(release) => {
+            let playing = context.status.lock().is_ok_and(|status| status.link);
+            let known = TRAY.with_borrow(|tray| {
+                tray.as_ref()
+                    .is_none_or(|tray| tray.announced.as_ref() == Some(&release.version))
+            });
+            if known || playing {
+                return;
+            }
+            TRAY.with_borrow_mut(|tray| {
+                if let Some(tray) = tray {
+                    tray.announced = Some(release.version.clone());
+                }
+            });
+            if !settings::is_open() {
+                announce(window, &release.version);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn announce(window: HWND, version: &str) {
+    let text = lang::text();
+    let mut data = NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: window,
+        uID: ICON_ID,
+        uFlags: NIF_INFO,
+        dwInfoFlags: NIIF_USER | NIIF_RESPECT_QUIET_TIME,
+        ..Default::default()
+    };
+    write_text(&mut data.szInfoTitle, &(text.update_available)(version));
+    write_text(&mut data.szInfo, text.update_notice);
+    let _ = unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) };
+}
+
+fn write_text(target: &mut [u16], text: &str) {
+    let text: Vec<u16> = text.encode_utf16().take(target.len() - 1).collect();
+    target[..text.len()].copy_from_slice(&text);
+}
+
 fn show_menu(window: HWND) {
     let Some(context) = context() else { return };
     let text = lang::text();
@@ -280,6 +378,11 @@ fn show_menu(window: HWND) {
     let command = unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
         let checked = if autostart { MF_CHECKED } else { MF_STRING };
+        let stage = context.updater.stage();
+        if let Some(release) = stage.release().filter(|_| !stage.busy()) {
+            let label = HSTRING::from((text.install_version)(&release.version));
+            let _ = AppendMenuW(menu, MF_STRING, COMMAND_UPDATE, &label);
+        }
         let _ = AppendMenuW(
             menu,
             MF_STRING,
@@ -314,6 +417,10 @@ fn show_menu(window: HWND) {
     };
     match command {
         COMMAND_SETTINGS => settings::show(&context),
+        COMMAND_UPDATE => {
+            settings::show_general(&context);
+            context.updater.advance();
+        }
         COMMAND_AUTOSTART => {
             let _ = autostart::set(!autostart, &context.config_path);
         }
@@ -345,6 +452,11 @@ unsafe extern "system" fn window_proc(
                     settings::show(&context);
                 }
             }
+            NIN_BALLOONUSERCLICK => {
+                if let Some(context) = context() {
+                    settings::show_general(&context);
+                }
+            }
             WM_CONTEXTMENU => show_menu(window),
             _ => {}
         },
@@ -353,7 +465,10 @@ unsafe extern "system" fn window_proc(
                 settings::show(&context);
             }
         }
-        WM_TIMER if wparam.0 == MOOD_TIMER => refresh(),
+        WM_TIMER if wparam.0 == MOOD_TIMER => {
+            refresh();
+            follow_update(window);
+        }
         WM_CLOSE => {
             settings::close();
             notify(window, NIM_DELETE);

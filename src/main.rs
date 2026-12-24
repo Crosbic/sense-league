@@ -14,10 +14,11 @@ use rl_dualsense_haptics::{
     engine::{self, Input, Options, SharedStatus, Status},
     lang,
     tray::{self, Context},
+    update::Updater,
 };
 use windows::{
     Win32::{
-        Foundation::{ERROR_ALREADY_EXISTS, GetLastError},
+        Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE},
         System::Threading::CreateMutexW,
     },
     core::w,
@@ -55,17 +56,19 @@ fn config_path(args: &[String]) -> PathBuf {
     path::absolute(&chosen).unwrap_or(chosen)
 }
 
-fn already_running() -> bool {
+fn single_instance() -> (Option<HANDLE>, bool) {
     unsafe {
         let mutex = CreateMutexW(None, false, w!(r"Local\Crosbic.SenseLeague"));
-        mutex.is_ok() && GetLastError() == ERROR_ALREADY_EXISTS
+        let taken = mutex.is_ok() && GetLastError() == ERROR_ALREADY_EXISTS;
+        (mutex.ok(), taken)
     }
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let background = args.iter().any(|arg| arg == "--background");
-    if already_running() {
+    let (mutex, already_running) = single_instance();
+    if already_running {
         for _ in 0..30 {
             if background || tray::show_running() {
                 break;
@@ -85,6 +88,7 @@ fn main() -> ExitCode {
         config_error,
         ..Status::default()
     }));
+    let updater = Updater::start(config.update.check);
     let (tx, rx) = mpsc::channel();
     engine::spawn_stats(config.stats_url.clone(), tx.clone());
     let engine_thread = thread::spawn({
@@ -102,14 +106,18 @@ fn main() -> ExitCode {
     });
 
     let context = Context {
-        config_path,
+        config_path: config_path.clone(),
         inputs: tx.clone(),
         status,
+        updater: updater.clone(),
     };
     let result = tray::run(context, !background).map_err(io::Error::from);
     let _ = tx.send(Input::Quit);
     let _ = engine_thread.join();
-    match result {
+    if let Some(mutex) = mutex {
+        let _ = unsafe { CloseHandle(mutex) };
+    }
+    match result.and_then(|()| updater.restart(&config_path)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             println!("tray: {err}");

@@ -12,3 +12,4 @@ pub mod protocol;
 pub mod settings;
 pub mod tracker;
 pub mod tray;
+pub mod update;

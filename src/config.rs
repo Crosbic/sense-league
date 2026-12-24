@@ -367,6 +367,18 @@ impl Default for LookConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
+pub struct UpdateConfig {
+    pub check: bool,
+}
+
+impl Default for UpdateConfig {
+    fn default() -> Self {
+        Self { check: true }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Config {
     pub stats_url: String,
     pub device: String,
@@ -377,6 +389,7 @@ pub struct Config {
     pub hid: HidConfig,
     pub input: InputConfig,
     pub look: LookConfig,
+    pub update: UpdateConfig,
     pub effects: Effects,
     pub layers: Layers,
 }
@@ -393,6 +406,7 @@ impl Default for Config {
             hid: HidConfig::default(),
             input: InputConfig::default(),
             look: LookConfig::default(),
+            update: UpdateConfig::default(),
             effects: Effects::default(),
             layers: Layers::default(),
         }

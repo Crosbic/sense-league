@@ -1,3 +1,5 @@
+![Sense League: DualSense haptics for Rocket League](assets/banner.png)
+
 # Sense League — DualSense haptics mod for Rocket League on PC
 
 **Feel Rocket League on a PS5 DualSense controller on PC.** Haptic feedback in the controller body, adaptive triggers and the lightbar react to what happens in the match: ball hits, goals, saves, demolitions, boost, supersonic speed, jumps and landings.
@@ -14,6 +16,7 @@ Sense League is a small Windows tray app for the PS5 DualSense controller. It is
 - **Lightbar.** Your team colour, flashes on goals and on the match result.
 - **Settings window.** For every event: on/off, one of 15 feedback patterns, strength, trigger mode and strength, and a "Test" button that plays the effect without the game. Master strength, weak-hit threshold and jump button are configurable too. Changes apply immediately. The window follows the Windows light or dark theme, transparency and accent colour; the last two can be turned off.
 - **Starts and stops with the game.** The app sleeps in the tray while Rocket League is closed and wakes up when the game starts. Optional autostart with Windows.
+- **Updates itself.** Once a day the app asks GitHub if there is a new version and shows it in the window and the tray. It installs nothing until you press "Update". The check can be turned off.
 
 The app is available in English and Russian. It starts in your Windows language; you can pick another one in the settings (gear → General → Language). To add a language, copy [src/lang/en.rs](src/lang/en.rs), translate it and list it in [src/lang.rs](src/lang.rs).
 
@@ -37,7 +40,9 @@ The app is available in English and Russian. It starts in your Windows language;
 3. The settings window opens and an icon appears in the tray: grey means waiting for the game, blue means working, orange means the game is running but the controller was not found. Use the "Test" buttons to feel the effects without the game.
 4. Start Rocket League. Haptics turn on by themselves. To launch the app with Windows, enable the autostart switch in the settings or in the tray menu.
 
-**Updating.** Exit the old version from its tray icon before you start the new exe, otherwise both may run at once. If you use autostart, turn it on again in the new version. Your settings are kept.
+**Updating.** From version 1.3 on, press "Update" in the settings window or in the tray menu. The app downloads the new version from this page's releases, checks its SHA-256, replaces its own file and restarts. Your settings and autostart are kept.
+
+From 1.2 or older, update by hand once: exit the old version from its tray icon, run the new exe and, if you use autostart, turn it on again.
 
 ## How it works
 
@@ -51,7 +56,8 @@ Rocket League ── Stats API (WebSocket, 127.0.0.1:49124) ──▶ Sense Leag
 - **Body haptics.** The DualSense voice-coil actuators are driven by sound: the app plays short waveforms into channels 3 and 4 of the controller's audio device. Game sound is not affected.
 - **Triggers and lightbar.** Sent as a regular DualSense HID output report.
 - **Jumps.** The Stats API does not report jumps, so they come from the jump button on the controller itself.
-- **Settings.** A native Windows window drawn with Direct2D, with no browser inside. The app opens no ports and talks only to the Stats API on the same PC.
+- **Settings.** A native Windows window drawn with Direct2D, with no browser inside. The app opens no ports.
+- **Network.** The app talks to the Stats API on the same PC and to GitHub for updates: once a day it reads the latest release, and it downloads the exe only when you press "Update". It sends nothing about you or your matches. Turn off "Check for updates" and it only contacts GitHub when you press "Check now".
 
 ## Limitations
 
