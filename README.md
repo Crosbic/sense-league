@@ -23,7 +23,7 @@ The app is available in English and Russian. It starts in your Windows language;
 - Rocket League with the Stats API enabled (see step 1 below). Tested with the Steam version.
 - A DualSense connected in one of two ways:
   - **USB cable, directly.** No extra software is needed: body haptics, triggers and lightbar all work without DSX.
-  - **Bluetooth through [DSX](https://dualsensex.com/)** in Virtual DualSense mode.
+  - **Bluetooth through [DSX](https://dualsensex.com/) with DSX+**, in Virtual DualSense mode. Without DSX+ there are no haptics over Bluetooth.
 
   Both ways were tested on a real controller.
 
@@ -69,7 +69,7 @@ Rocket League ── Stats API (WebSocket, 127.0.0.1:49124) ──▶ Sense Leag
 
 **Does it work with the Epic Games version?** Not tested. If you try it, please share the result in [issues](https://github.com/Crosbic/sense-league/issues).
 
-**Do I need DSX?** Only for Bluetooth. With a USB cable everything works without it.
+**Do I need DSX?** Only for Bluetooth, and there you need DSX+ as well. With a USB cable everything works without it.
 
 **Does it work with DualShock 4, Xbox or other controllers?** No, only DualSense, and DualSense Edge is untested.
 
@@ -77,7 +77,7 @@ Rocket League ── Stats API (WebSocket, 127.0.0.1:49124) ──▶ Sense Leag
 
 **I feel nothing. What should I check?** Press a "Test" button in the settings window.
 - The test works but the game does not: check `PacketSendRate=60` in the ini file and restart the game.
-- The test does not work either: check that the controller is connected by USB cable or through DSX in Virtual DualSense mode.
+- The test does not work either: check that the controller is connected by USB cable or through DSX in Virtual DualSense mode. Over Bluetooth, also check that you have DSX+.
 
 ## Where data is stored
 
